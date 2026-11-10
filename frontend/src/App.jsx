@@ -90,12 +90,11 @@ export default function App() {
       confirmResolve.current = resolve;
       setConfirmState(options);
     });
-  const closeConfirm = (answer) => {
-    const resolve = confirmResolve.current;
+  const closeConfirm = useCallback((answer) => {
+    confirmResolve.current?.(answer);
     confirmResolve.current = null;
     setConfirmState(null);
-    resolve?.(answer);
-  };
+  }, []);
   const dismiss = (id) => setToasts((t) => t.filter((x) => x.id !== id));
   // kind: "ok" (green) | "danger" (red: errors, deletes, removes) | "info" (blue)
   const notify = (text, kind = "ok", key) => {
@@ -124,19 +123,6 @@ export default function App() {
   };
   const L = (s) => (lang === "km" && KM[s]) || s,
     rl = (r) => (lang === "km" ? RL[r] : r);
-  const [confirmState, setConfirmState] = useState(null),
-    confirmResolve = useRef(null);
-  const ask = (options) =>
-    new Promise((resolve) => {
-      confirmResolve.current?.(false);
-      confirmResolve.current = resolve;
-      setConfirmState(options);
-    });
-  const closeConfirm = useCallback((answer) => {
-    confirmResolve.current?.(answer);
-    confirmResolve.current = null;
-    setConfirmState(null);
-  }, []);
   const replaceDocDetails = (details) => {
     docDetailsRef.current = details;
     setDocDetails(details);
@@ -284,7 +270,6 @@ export default function App() {
     putDocDetail,
     updateDocDetail,
     loadAllDocDetails,
-    ask,
   };
   if (!me)
     return (
@@ -2178,42 +2163,43 @@ function Annotate() {
                           error.message || "Could not change entity label.",
                           "danger",
                         );
-                      }
-                    }}
-                  >
-                    {db.labels.map((l) => (
-                      <option key={l.n}>{l.n}</option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  {n.s}–{n.e}
-                </td>
-                <td>
-                  <button
-                    className="danger"
-                    disabled={String(n.id).startsWith("tmp-")}
-                    onClick={async () => {
-                      if (
-                        !(await ask({
-                          title: "Remove entity?",
-                          message: "This entity will be removed from the document.",
-                          detail: `${d.text.slice(n.s, n.e)} · ${n.l}`,
-                          confirmText: "Remove",
-                        }))
-                      )
-                        return;
-                      removeAnnotation(
-                        n,
-                        `Entity removed: "${d.text.slice(n.s, n.e)}"`,
-                      );
-                    }}
-                  >
-                    {L("Remove")}
-                  </button>
-                </td>
-              </tr>
-            ))}
+                      }}}
+                    >
+                      {db.labels.map((l) => (
+                        <option key={l.n}>{l.n}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    {n.s}–{n.e}
+                  </td>
+                  <td>
+                    <button
+                      className="danger"
+                      disabled={String(n.id).startsWith("tmp-")}
+                      onClick={async () => {
+                        const text = d.text.slice(n.s, n.e);
+                        if (
+                          !(await ask({
+                            title: "Remove entity?",
+                            message:
+                              "This entity will be removed from the document.",
+                            detail: `${text} · ${n.l}`,
+                            confirmText: "Remove",
+                            requiredText: text,
+                            requiredPrompt:
+                              "Type the exact annotated text to confirm removal:",
+                          }))
+                        )
+                          return;
+                        removeAnnotation(n, `Entity removed: "${text}"`);
+                      }}
+                    >
+                      {L("Remove")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

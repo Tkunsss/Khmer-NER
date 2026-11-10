@@ -81,6 +81,21 @@ export default function App() {
   // Pop-up messages (toasts): always visible on screen, so nobody has to scroll up.
   const [toasts, setToasts] = useState([]),
     timers = useRef({});
+  // Confirm dialog: ask({ title, message, confirmText }) resolves true/false.
+  const [confirmState, setConfirmState] = useState(null),
+    confirmResolve = useRef(null);
+  const ask = (options) =>
+    new Promise((resolve) => {
+      confirmResolve.current?.(false);
+      confirmResolve.current = resolve;
+      setConfirmState(options);
+    });
+  const closeConfirm = (answer) => {
+    const resolve = confirmResolve.current;
+    confirmResolve.current = null;
+    setConfirmState(null);
+    resolve?.(answer);
+  };
   const dismiss = (id) => setToasts((t) => t.filter((x) => x.id !== id));
   // kind: "ok" (green) | "danger" (red: errors, deletes, removes) | "info" (blue)
   const notify = (text, kind = "ok", key) => {
@@ -251,6 +266,7 @@ export default function App() {
     setDb,
     setMsg,
     notify,
+    ask,
     tab,
     cur,
     setCur,
@@ -365,32 +381,27 @@ export default function App() {
 
 function ConfirmDialog({ state, onClose }) {
   const { L } = useContext(C),
-    cancelRef = useRef(null),
-    inputRef = useRef(null),
-    [typedValue, setTypedValue] = useState("");
+    cancelRef = useRef(null);
   useEffect(() => {
-    setTypedValue("");
     if (!state) return;
-    (state.requiredText ? inputRef.current : cancelRef.current)?.focus();
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
+    cancelRef.current?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         onClose(false);
       } else if (
-        /^[1-9]$/.test(event.key) ||
-        event.key.startsWith("Page") ||
-        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z")
+        /^[1-9]$/.test(e.key) ||
+        e.key.startsWith("Page") ||
+        ((e.ctrlKey || e.metaKey) && e.key === "z")
       ) {
-        event.stopPropagation();
+        e.stopPropagation(); // keep annotation shortcuts from firing behind the dialog
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [state, onClose]);
+  }, [state]);
   if (!state) return null;
-  const canConfirm =
-    state.requiredText === undefined || typedValue === state.requiredText;
   return (
     <div className="confirm-backdrop" onMouseDown={() => onClose(false)}>
       <div
@@ -399,7 +410,7 @@ function ConfirmDialog({ state, onClose }) {
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-msg"
-        onMouseDown={(event) => event.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="confirm-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="30" height="30">
@@ -424,27 +435,11 @@ function ConfirmDialog({ state, onClose }) {
         </h3>
         {state.message && <p id="confirm-msg">{L(state.message)}</p>}
         {state.detail && <div className="confirm-detail">{state.detail}</div>}
-        {state.requiredText !== undefined && (
-          <label className="confirm-input-label">
-            {L(state.requiredPrompt)}
-            <input
-              ref={inputRef}
-              value={typedValue}
-              onChange={(event) => setTypedValue(event.target.value)}
-              autoComplete="off"
-              spellCheck="false"
-            />
-          </label>
-        )}
         <div className="confirm-actions">
           <button ref={cancelRef} onClick={() => onClose(false)}>
             {L("Cancel")}
           </button>
-          <button
-            className="p bad"
-            disabled={!canConfirm}
-            onClick={() => onClose(true)}
-          >
+          <button className="p bad" onClick={() => onClose(true)}>
             {L(state.confirmText || "Delete")}
           </button>
         </div>
@@ -554,6 +549,7 @@ function Review({ d }) {
 }
 
 function Assignment({ d, annotators, L, setDb }) {
+  const { ask } = useContext(C);
   const current = d.assignees || (d.as ? [d.as] : []);
   const [selected, setSelected] = useState(current);
   const [rowCount, setRowCount] = useState(
@@ -886,6 +882,14 @@ function Assignment({ d, annotators, L, setDb }) {
                     <button
                       className="danger"
                       onClick={async () => {
+                        if (
+                          !(await ask({
+                            title: "Remove row assignment?",
+                            message: `Remove rows ${assignment.start}–${assignment.end} from ${assignment.username}?`,
+                            confirmText: "Remove",
+                          }))
+                        )
+                          return;
                         try {
                           await api("PATCH", "/docs/" + d.id, {
                             removeRowAssignment: assignment,
@@ -1227,32 +1231,29 @@ function Tasks() {
                       className="danger"
                       onClick={async () => {
                         if (
-                          !(await ask({
+                          await ask({
                             title: "Delete document?",
                             message:
                               "Delete this document and all its annotations? This cannot be undone.",
                             detail: d.title,
                             confirmText: "Delete",
-                            requiredText: d.title,
-                            requiredPrompt:
-                              "Type the exact document title to confirm deletion:",
-                          }))
-                        )
-                          return;
-                        try {
-                          await api("DELETE", "/docs/" + d.id);
-                          setDb((current) => ({
-                            ...current,
-                            docs: current.docs.filter(
-                              (doc) => doc.id !== d.id,
-                            ),
-                          }));
-                          notify(`Deleted document: ${d.title}`, "danger");
-                        } catch (error) {
-                          notify(
-                            error.message || "Could not delete document.",
-                            "danger",
-                          );
+                          })
+                        ) {
+                          try {
+                            await api("DELETE", "/docs/" + d.id);
+                            setDb((current) => ({
+                              ...current,
+                              docs: current.docs.filter(
+                                (doc) => doc.id !== d.id,
+                              ),
+                            }));
+                            notify(`Deleted document: ${d.title}`, "danger");
+                          } catch (error) {
+                            notify(
+                              error.message || "Could not delete document.",
+                              "danger",
+                            );
+                          }
                         }
                       }}
                     >
@@ -1286,6 +1287,7 @@ function Annotate() {
       docDetails,
       updateDocDetail,
       notify,
+      ask,
       cur,
       act,
       setAct,
@@ -1302,6 +1304,9 @@ function Annotate() {
     [progressLoadedFor, setProgressLoadedFor] = useState(null),
     [progressStatus, setProgressStatus] = useState(""),
     [pending, setPending] = useState(null),
+    [pickerPos, setPickerPos] = useState(null),
+    pickerRef = useRef(null),
+    pendingRange = useRef(null),
     annotationSaves = useRef(new Set()),
     progressSaveQueue = useRef(Promise.resolve()),
     progressSaveSequence = useRef(0),
@@ -1364,17 +1369,64 @@ function Annotate() {
       active = false;
     };
   }, [cur, d?.id, me?.u]);
-  const undo = () => {
+  // Place the label picker right under the selected text, always inside the
+  // viewport (flips above when there is no room below, wraps on small screens).
+  const placePicker = () => {
+    const el = pickerRef.current,
+      range = pendingRange.current;
+    if (!el || !range) return;
+    const rect = range.getBoundingClientRect();
+    if (!rect.width && !rect.height) return;
+    const m = 8,
+      vw = document.documentElement.clientWidth,
+      vh = window.innerHeight,
+      area = box.current?.getBoundingClientRect(),
+      // keep the picker inside the text box (and the screen)
+      minL = Math.max(m, (area?.left ?? 0) + m),
+      maxR = Math.min(vw - m, (area?.right ?? vw) - m);
+    el.style.maxWidth = Math.max(160, maxR - minL) + "px";
+    const pw = el.offsetWidth,
+      ph = el.offsetHeight;
+    const left = Math.max(minL, Math.min(rect.left, maxR - pw));
+    let top = rect.bottom + m;
+    if (top + ph > vh - m) {
+      const above = rect.top - ph - m;
+      top = above >= m ? above : Math.max(m, vh - ph - m);
+    }
+    setPickerPos((p) => (p && p.left === left && p.top === top ? p : { left, top }));
+  };
+  useLayoutEffect(() => {
+    if (!pending) {
+      setPickerPos(null);
+      pendingRange.current = null;
+      return;
+    }
+    placePicker();
+    window.addEventListener("scroll", placePicker, true);
+    window.addEventListener("resize", placePicker);
+    return () => {
+      window.removeEventListener("scroll", placePicker, true);
+      window.removeEventListener("resize", placePicker);
+    };
+  }, [pending?.start, pending?.end]);
+  const undo = async () => {
     if (!d) return;
     const m = d.anns.filter((n) => n.by === me.u);
     if (!m.length) {
       notify("Nothing to undo.", "info");
       return;
     }
-    removeAnnotation(
-      m.reduce((a, b) => (+b.id > +a.id ? b : a)),
-      "Undo: last entity removed",
-    );
+    const last = m.reduce((a, b) => (+b.id > +a.id ? b : a));
+    if (
+      !(await ask({
+        title: "Undo last entity?",
+        message: "This removes your most recent entity.",
+        detail: `${d.text.slice(last.s, last.e)} · ${last.l}`,
+        confirmText: "Remove",
+      }))
+    )
+      return;
+    removeAnnotation(last, "Undo: last entity removed");
   };
   const adjustAnnotationCount = (amount, annotation) =>
     setDb((current) => ({
@@ -1770,16 +1822,9 @@ function Annotate() {
         notify("That text overlaps an existing entity. Remove it first.", "danger");
         return;
       }
-      const rect = r.getBoundingClientRect();
-      setPending({
-        start: st,
-        end: en,
-        anchorLeft: rect.left,
-        anchorTop: rect.top,
-        anchorBottom: rect.bottom,
-        left: rect.left,
-        top: rect.bottom + 8,
-      });
+      pendingRange.current = r.cloneRange();
+      setPickerPos(null);
+      setPending({ start: st, end: en });
     }, 50);
   const startTouchSelection = (event) => {
       touchSelection.current =
@@ -1956,7 +2001,10 @@ function Annotate() {
             "Select text, then press Enter to use the selected label or 1-9 to tag with a label. Page Up/Down moves between rows. Progress saves automatically.",
           )}
         </p>
-        <div className="row" style={{ justifyContent: "space-between" }}>
+        <div
+          className="row row-nav"
+          style={{ justifyContent: "space-between", margin: "10px 0" }}
+        >
           <button
             className="nav-btn nav-prev"
             disabled={
@@ -1965,13 +2013,11 @@ function Annotate() {
             }
             onClick={() => goRow(stepRow(currentLineIndex + 1, -1))}
           >
-            <span className="nav-ico" aria-hidden="true">
-              ←
-            </span>
-            {L("Previous")}
+            <span className="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg></span>
+            <span>{L("Previous")}</span>
           </button>
           <form
-            className="row"
+            className="row row-jump"
             style={{ margin: 0 }}
             onSubmit={(e) => {
               e.preventDefault();
@@ -2014,10 +2060,8 @@ function Annotate() {
             }
             onClick={() => goRow(stepRow(currentLineIndex + 1, 1))}
           >
-            {L("Next")}
-            <span className="nav-ico" aria-hidden="true">
-              →
-            </span>
+            <span>{L("Next")}</span>
+            <span className="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg></span>
           </button>
         </div>
         <div
@@ -2037,8 +2081,12 @@ function Annotate() {
         {pending && (
           <div
             className="label-picker"
-            ref={picker}
-            style={{ left: pending.left, top: pending.top }}
+            ref={pickerRef}
+            style={{
+              left: pickerPos?.left ?? 0,
+              top: pickerPos?.top ?? 0,
+              visibility: pickerPos ? "visible" : "hidden",
+            }}
             role="group"
             aria-label={L("Choose a label for selected text:")}
           >
@@ -2129,9 +2177,20 @@ function Annotate() {
                     <button
                       className="danger"
                       disabled={String(n.id).startsWith("tmp-")}
-                      onClick={() => {
-                        const text = d.text.slice(n.s, n.e);
-                        removeAnnotation(n, `Entity removed: "${text}"`);
+                      onClick={async () => {
+                        if (
+                          !(await ask({
+                            title: "Remove entity?",
+                            message: "This entity will be removed from the document.",
+                            detail: `${d.text.slice(n.s, n.e)} · ${n.l}`,
+                            confirmText: "Remove",
+                          }))
+                        )
+                          return;
+                        removeAnnotation(
+                          n,
+                          `Entity removed: "${d.text.slice(n.s, n.e)}"`,
+                        );
                       }}
                     >
                       {L("Remove")}
@@ -2460,27 +2519,16 @@ function Labels() {
                 if (
                   !(await ask({
                     title: "Delete label?",
-                    message:
-                      "Delete this label? Entities that use it may be affected.",
+                    message: "Delete this label? Entities that use it may be affected.",
                     detail: l.n,
                     confirmText: "Delete",
-                    requiredText: l.n,
-                    requiredPrompt:
-                      "Type the exact label name to confirm deletion:",
                   }))
                 )
                   return;
-                await run(
-                  () =>
-                    api(
-                      "DELETE",
-                      "/labels/" + encodeURIComponent(l.n),
-                    ),
-                  {
-                    ok: `Deleted label: ${l.n}`,
-                    kind: "danger",
-                  },
-                );
+                run(() => api("DELETE", "/labels/" + encodeURIComponent(l.n)), {
+                  ok: `Deleted label: ${l.n}`,
+                  kind: "danger",
+                });
               }}
             >
               ✕
@@ -2609,18 +2657,12 @@ function Users() {
                             message: "This user account will be deleted.",
                             detail: x.u,
                             confirmText: "Delete",
-                            requiredText: x.u,
-                            requiredPrompt:
-                              "Type the exact username to confirm deletion:",
                           }))
                         )
                           return;
-                        await run(
+                        run(
                           () =>
-                            api(
-                              "DELETE",
-                              "/users/" + encodeURIComponent(x.u),
-                            ),
+                            api("DELETE", "/users/" + encodeURIComponent(x.u)),
                           { ok: `Deleted user: ${x.u}`, kind: "danger" },
                         );
                       }}

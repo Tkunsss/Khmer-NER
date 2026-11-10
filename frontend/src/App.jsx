@@ -1296,9 +1296,6 @@ function Annotate() {
       setSnapOn,
     } = useContext(C),
     box = useRef(null),
-    card = useRef(null),
-    picker = useRef(null),
-    touchSelection = useRef(null),
     [lineIndex, setLineIndex] = useState(0),
     [lineInput, setLineInput] = useState("1"),
     [progressLoadedFor, setProgressLoadedFor] = useState(null),
@@ -1307,6 +1304,7 @@ function Annotate() {
     [pickerPos, setPickerPos] = useState(null),
     pickerRef = useRef(null),
     pendingRange = useRef(null),
+    manualPicker = useRef(false),
     annotationSaves = useRef(new Set()),
     progressSaveQueue = useRef(Promise.resolve()),
     progressSaveSequence = useRef(0),
@@ -1370,11 +1368,12 @@ function Annotate() {
     };
   }, [cur, d?.id, me?.u]);
   // Place the label picker right under the selected text, always inside the
-  // viewport (flips above when there is no room below, wraps on small screens).
+  // text box and the screen (flips above when there is no room below, wraps
+  // on small screens). Once the user drags it, it stays where they put it.
   const placePicker = () => {
     const el = pickerRef.current,
       range = pendingRange.current;
-    if (!el || !range) return;
+    if (!el || !range || manualPicker.current) return;
     const rect = range.getBoundingClientRect();
     if (!rect.width && !rect.height) return;
     const m = 8,
@@ -1399,6 +1398,7 @@ function Annotate() {
     if (!pending) {
       setPickerPos(null);
       pendingRange.current = null;
+      manualPicker.current = false;
       return;
     }
     placePicker();
@@ -1409,6 +1409,36 @@ function Annotate() {
       window.removeEventListener("resize", placePicker);
     };
   }, [pending?.start, pending?.end]);
+  // Drag the picker by its selected-text pill (stays inside the screen).
+  const dragPicker = (event) => {
+    if (event.button !== 0 || !pickerRef.current) return;
+    event.preventDefault();
+    const start = pickerRef.current.getBoundingClientRect(),
+      offsetX = event.clientX - start.left,
+      offsetY = event.clientY - start.top,
+      move = (e) => {
+        const el = pickerRef.current;
+        if (!el) return;
+        const m = 8,
+          r = el.getBoundingClientRect(),
+          vw = document.documentElement.clientWidth,
+          left = Math.max(m, Math.min(e.clientX - offsetX, vw - r.width - m)),
+          top = Math.max(
+            m,
+            Math.min(e.clientY - offsetY, window.innerHeight - r.height - m),
+          );
+        manualPicker.current = true;
+        setPickerPos({ left, top });
+      },
+      stop = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", stop);
+        window.removeEventListener("pointercancel", stop);
+      };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
   const undo = async () => {
     if (!d) return;
     const m = d.anns.filter((n) => n.by === me.u);
@@ -1747,47 +1777,6 @@ function Annotate() {
       : assignedRows(d, me.u)
   ).sort((x, y) => x.start - y.start);
   const myRowCount = myRanges.reduce((n, r) => n + (r.end - r.start + 1), 0);
-  const dragPicker = (event) => {
-    if (event.button !== 0 || !picker.current) return;
-    event.preventDefault();
-
-    const pickerRect = picker.current.getBoundingClientRect(),
-      offsetX = event.clientX - pickerRect.left,
-      offsetY = event.clientY - pickerRect.top,
-      move = (moveEvent) => {
-        const padding = 8,
-          rect = picker.current?.getBoundingClientRect(),
-          cardRect = card.current?.getBoundingClientRect();
-        if (!rect || !cardRect) return;
-        const minLeft = cardRect.left + padding,
-          maxLeft = Math.max(
-            minLeft,
-            cardRect.right - rect.width - padding,
-          ),
-          maxTop = Math.max(padding, window.innerHeight - rect.height - padding),
-          left = Math.max(
-            minLeft,
-            Math.min(moveEvent.clientX - offsetX, maxLeft),
-          ),
-          top = Math.max(
-            padding,
-            Math.min(moveEvent.clientY - offsetY, maxTop),
-          );
-        setPending((current) =>
-          current
-            ? { ...current, left, top, manuallyPositioned: true }
-            : current,
-        );
-      },
-      stop = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", stop);
-        window.removeEventListener("pointercancel", stop);
-      };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  };
   const sel = () =>
     setTimeout(() => {
       const s = getSelection();
@@ -1823,6 +1812,7 @@ function Annotate() {
         return;
       }
       pendingRange.current = r.cloneRange();
+      manualPicker.current = false;
       setPickerPos(null);
       setPending({ start: st, end: en });
     }, 50);
@@ -2013,7 +2003,20 @@ function Annotate() {
             }
             onClick={() => goRow(stepRow(currentLineIndex + 1, -1))}
           >
-            <span className="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg></span>
+            <span className="nav-ico" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </span>
             <span>{L("Previous")}</span>
           </button>
           <form
@@ -2061,7 +2064,20 @@ function Annotate() {
             onClick={() => goRow(stepRow(currentLineIndex + 1, 1))}
           >
             <span>{L("Next")}</span>
-            <span className="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg></span>
+            <span className="nav-ico" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </span>
           </button>
         </div>
         <div
@@ -2129,75 +2145,75 @@ function Annotate() {
           </thead>
           <tbody>
             {rowAnnotations.map((n) => (
-                <tr key={n.id}>
-                  <td>{d.text.slice(n.s, n.e)}</td>
-                  <td>
-                    <select
-                      id={"ann-label-" + n.id}
-                      name={"ann-label-" + n.id}
-                      value={n.l}
-                      onChange={async (e) => {
-                        const label = e.target.value;
+              <tr key={n.id}>
+                <td>{d.text.slice(n.s, n.e)}</td>
+                <td>
+                  <select
+                    id={"ann-label-" + n.id}
+                    name={"ann-label-" + n.id}
+                    value={n.l}
+                    onChange={async (e) => {
+                      const label = e.target.value;
+                      updateDocDetail(d.id, (current) => ({
+                        ...current,
+                        anns: current.anns.map((annotation) =>
+                          annotation.id === n.id
+                            ? { ...annotation, l: label }
+                            : annotation,
+                        ),
+                      }));
+                      try {
+                        await api("PATCH", "/anns/" + n.id, { label });
+                        notify(`Label changed to ${label}`, "ok");
+                      } catch (error) {
                         updateDocDetail(d.id, (current) => ({
                           ...current,
                           anns: current.anns.map((annotation) =>
                             annotation.id === n.id
-                              ? { ...annotation, l: label }
+                              ? { ...annotation, l: n.l }
                               : annotation,
                           ),
                         }));
-                        try {
-                          await api("PATCH", "/anns/" + n.id, { label });
-                          notify(`Label changed to ${label}`, "ok");
-                        } catch (error) {
-                          updateDocDetail(d.id, (current) => ({
-                            ...current,
-                            anns: current.anns.map((annotation) =>
-                              annotation.id === n.id
-                                ? { ...annotation, l: n.l }
-                                : annotation,
-                            ),
-                          }));
-                          notify(
-                            error.message || "Could not change entity label.",
-                            "danger",
-                          );
-                        }
-                      }}
-                    >
-                      {db.labels.map((l) => (
-                        <option key={l.n}>{l.n}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    {n.s}–{n.e}
-                  </td>
-                  <td>
-                    <button
-                      className="danger"
-                      disabled={String(n.id).startsWith("tmp-")}
-                      onClick={async () => {
-                        if (
-                          !(await ask({
-                            title: "Remove entity?",
-                            message: "This entity will be removed from the document.",
-                            detail: `${d.text.slice(n.s, n.e)} · ${n.l}`,
-                            confirmText: "Remove",
-                          }))
-                        )
-                          return;
-                        removeAnnotation(
-                          n,
-                          `Entity removed: "${d.text.slice(n.s, n.e)}"`,
+                        notify(
+                          error.message || "Could not change entity label.",
+                          "danger",
                         );
-                      }}
-                    >
-                      {L("Remove")}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                      }
+                    }}
+                  >
+                    {db.labels.map((l) => (
+                      <option key={l.n}>{l.n}</option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  {n.s}–{n.e}
+                </td>
+                <td>
+                  <button
+                    className="danger"
+                    disabled={String(n.id).startsWith("tmp-")}
+                    onClick={async () => {
+                      if (
+                        !(await ask({
+                          title: "Remove entity?",
+                          message: "This entity will be removed from the document.",
+                          detail: `${d.text.slice(n.s, n.e)} · ${n.l}`,
+                          confirmText: "Remove",
+                        }))
+                      )
+                        return;
+                      removeAnnotation(
+                        n,
+                        `Entity removed: "${d.text.slice(n.s, n.e)}"`,
+                      );
+                    }}
+                  >
+                    {L("Remove")}
+                  </button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

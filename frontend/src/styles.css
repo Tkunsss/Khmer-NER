@@ -995,6 +995,7 @@ header {
   to { opacity: 1; transform: none; }
 }
 
+
 /* ============ Row navigation: Previous / Next (pill buttons with icon circles) ============ */
 .row-nav { align-items: center; }
 .nav-btn {

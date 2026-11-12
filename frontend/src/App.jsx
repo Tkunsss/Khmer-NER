@@ -1630,50 +1630,6 @@ function Annotate() {
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
   });
-  useLayoutEffect(() => {
-    if (!pending || !picker.current || !card.current) return;
-
-    const positionPicker = () => {
-      const padding = 8,
-        gap = 8,
-        cardRect = card.current?.getBoundingClientRect();
-      if (!cardRect || !picker.current) return;
-      picker.current.style.maxWidth = `${Math.max(0, cardRect.width - padding * 2)}px`;
-      const pickerRect = picker.current.getBoundingClientRect(),
-        minLeft = cardRect.left + padding,
-        maxLeft = Math.max(
-          minLeft,
-          cardRect.right - pickerRect.width - padding,
-        ),
-        maxTop = Math.max(
-          padding,
-          window.innerHeight - pickerRect.height - padding,
-        ),
-        desiredLeft = pending.manuallyPositioned
-          ? pending.left
-          : pending.anchorLeft,
-        left = Math.max(minLeft, Math.min(desiredLeft, maxLeft)),
-        below = pending.anchorBottom + gap,
-        above = pending.anchorTop - pickerRect.height - gap,
-        desiredTop = pending.manuallyPositioned
-          ? pending.top
-          : below + pickerRect.height <= window.innerHeight - padding
-            ? below
-            : above >= padding
-              ? above
-              : Math.min(below, maxTop),
-        top = Math.max(padding, Math.min(desiredTop, maxTop));
-
-      if (pending.left !== left || pending.top !== top)
-        setPending((current) =>
-          current ? { ...current, left, top } : current,
-        );
-    };
-
-    positionPicker();
-    window.addEventListener("resize", positionPicker);
-    return () => window.removeEventListener("resize", positionPicker);
-  }, [pending]);
   if (!d)
     return (
       <div className="card mut">

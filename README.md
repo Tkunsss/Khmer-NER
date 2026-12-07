@@ -1,18 +1,21 @@
 # Khmer NER Annotator
 
-React + Vite frontend with a Cloudflare Worker API. Cloudflare D1 stores
-application records and R2 stores document text, keeping large files out of
-D1's 2 MB per-row limit. Render/Aiven and Vercel configurations remain in the
-repository as legacy deployments; they are not part of the D1/R2 deployment.
+The live application is hosted on a rented Ubuntu VPS. Nginx serves the React
+and Vite frontend over HTTPS and proxies API requests to a Node.js/Express
+backend; MySQL stores application records and document text. Cloudflare Workers,
+D1, and R2 configuration is included as an alternative deployment, not the
+current hosting setup. Render/Aiven and Vercel files are retained as legacy
+configurations.
 
 ## Tools and methodology
 
 ### Tools
 
 - **Frontend:** React, Vite, JavaScript, and CSS
-- **Primary backend:** Cloudflare Workers, D1, R2, Wrangler, and Cloudflare Pages
-- **Legacy VPS backend:** Node.js, Express, MySQL, and bcrypt
-- **Deployment:** Nginx, systemd, and Let's Encrypt for the self-hosted VPS
+- **Live backend:** Node.js, Express, MySQL, and bcrypt
+- **VPS hosting:** rented Ubuntu VPS, Nginx, systemd, and Let's Encrypt
+- **Alternative backend:** Cloudflare Workers, D1, R2, Wrangler, and Cloudflare Pages
+- **Legacy hosting configurations:** Render/Aiven and Vercel
 - **Verification:** Node.js test runner for available tests and Vite production
   builds
 
@@ -30,20 +33,21 @@ The application supports a human-reviewed annotation workflow:
 6. Admins can preview bulk prefix cleanup; exact matches can be applied in
    batches, while typo suggestions require manual review.
 
-Suggestions are intended to assist annotators, not replace human judgment. The
-Cloudflare deployment stores document bodies in R2 and application records in
-D1; chunked imports avoid placing large text bodies in D1 rows.
+Suggestions are intended to assist annotators, not replace human judgment. In
+the live VPS deployment, MySQL stores the records and document text. The
+alternative Cloudflare deployment stores document bodies in R2 and application
+records in D1, using chunked imports to avoid placing large text bodies in D1 rows.
 
-## Self-hosted Ubuntu VPS deployment
+## Current hosting: rented Ubuntu VPS
 
-The Express API can also run on an Ubuntu VPS with a local MySQL database.
-This keeps the frontend, API, and application records on the VPS; the Cloudflare
-Worker and D1/R2 deployment remains a separate option. The VPS configuration
-uses Nginx for the built frontend and HTTPS, and keeps the API bound to
-localhost. It expects the repository at `/home/ubuntu/khmer-ner`, the `ubuntu`
-system account, and a valid Let's Encrypt certificate for
+This is the project's live deployment. The frontend, Express API, and MySQL
+database run on the rented VPS. Nginx serves the built frontend over HTTPS and
+proxies API requests to Express bound to localhost. The configuration expects
+the repository at `/home/ubuntu/khmer-ner`, the `ubuntu` system account, and a
+valid Let's Encrypt certificate for
 `khmer-ner-app.duckdns.org`. Adjust `deploy/nginx/khmer-ner.conf` and
-`deploy/khmer-ner.service` if those values differ.
+`deploy/khmer-ner.service` if your VPS uses different values. The Cloudflare
+Worker and D1/R2 deployment is a separate alternative and is not the live host.
 
 For a complete teammate guide covering a clean Ubuntu VPS installation,
 backups and recovery, and future code updates, see
@@ -108,15 +112,19 @@ backups and recovery, and future code updates, see
    the site and sign in with the admin account created above. Keep MySQL
    restricted to localhost; do not open port 3306 in the firewall.
 
-The MySQL backend stores document text in MySQL, unlike the Cloudflare
-deployment where R2 stores document bodies.
+The live VPS backend stores document text and application records in MySQL.
+The alternative Cloudflare deployment stores document bodies in R2 and records
+in D1.
 The API automatically creates an `annotation_progress` table and stores each
 user's latest row for each document. Navigation saves progress and reopening a
 document restores the latest saved row, if it is still within the user's
 assignment. The progress dashboard uses that saved row to show reached assigned
 rows out of the total assigned rows and their percentage.
 
-## Cloudflare Pages + Workers deployment
+## Alternative deployment: Cloudflare Pages + Workers
+
+The following instructions are for a separate Cloudflare deployment. They do
+not describe the current rented-VPS host or share its MySQL database.
 
 The Worker uses D1 for users, labels, document metadata, assignments, and
 annotations. Full document text is stored in R2; each D1 document row stores an
@@ -332,19 +340,17 @@ hashes at login. Legacy hashes are upgraded when the user changes their
 password, rather than during login. The Worker re-reads the current user role
 from D1 on authenticated requests.
 
-The Node/Express Render backend remains in the repository as a legacy MySQL
-deployment and is not compatible with the new D1/R2 data model. Deploy the
-frontend and API through Cloudflare Pages and Workers for this configuration.
-The Vercel rewrite still targets the legacy Render service and must not be used
-for this D1/R2 deployment.
+The live Express/MySQL VPS backend uses a different data model and cannot read
+Cloudflare D1/R2 data. For this alternative configuration, deploy the frontend
+and API through Cloudflare Pages and Workers. The Vercel rewrite targets the
+legacy Render service and is not used by either the VPS or Cloudflare setup.
 
 - `bcryptjs` 2.4.3 remains installed for the Express server and for legacy
   Worker hash compatibility during login and password changes.
 - Express, `cookie-parser`, `express-rate-limit`, Helmet, `jsonwebtoken`, and
-  `dotenv` stay in the package for the untouched Render entry point. The
-  Worker does not use them: request handling uses the Workers Fetch API,
-  cookies and security headers are handled directly, and JWT HMAC uses
-  WebCrypto.
+  `dotenv` are used by the live VPS API. The Worker does not use them: request
+  handling uses the Workers Fetch API, cookies and security headers are handled
+  directly, and JWT HMAC uses WebCrypto.
 - The Worker uses the native D1 and R2 bindings; no database driver is used.
 
 The API and failed-login throttles use in-memory counters, matching the
@@ -362,17 +368,17 @@ all details only when preparing an export. For row-restricted documents,
 examining annotation offsets against document rows; details return only
 annotations in the user's assigned rows.
 
-The existing Render backend, `render.yaml`, and Vercel rewrite remain as
-legacy files, but will not see D1/R2 data. Do not switch production traffic to
-them after the D1/R2 cutover.
+The Render backend configuration, `render.yaml`, and Vercel rewrite are legacy
+alternatives and do not use D1/R2. They are not part of the current VPS
+deployment.
 
-## Legacy deployments
+## Other deployment configurations
 
-`backend/server.js`, `render.yaml`, and `frontend/vercel.json` still describe
-the previous MySQL/Aiven and Render/Vercel setup. They are retained for
-reference but do not use the D1/R2 schema. Do not deploy or direct production
-traffic to those configurations after migrating to D1/R2. Local development
-uses the Worker through Wrangler and the Vite proxy described above.
+`backend/server.js` is the Express API used by the current VPS deployment.
+`render.yaml` and `frontend/vercel.json` describe older Render/Vercel hosting
+configurations and are retained for reference. The optional Cloudflare Worker
+uses its own D1/R2 data model. These deployment choices do not share a database;
+local Cloudflare development uses Wrangler and the Vite proxy described above.
 
 ## Features
 

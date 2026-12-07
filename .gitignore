@@ -1,5 +1,12 @@
-node_modules
-dist
+node_modules/
+dist/
 .env
-backend/.dev.vars
-backend/cloudflare-migration/
+.env.*
+!.env.example
+!.env.demo
+.dev.vars
+.wrangler/
+coverage/
+*.log
+*.sqlite
+*.sqlite-*

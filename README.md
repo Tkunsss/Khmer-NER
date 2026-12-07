@@ -3,8 +3,6 @@
 The live application is hosted on a rented Ubuntu VPS from DPdatacenter. Nginx
 serves the React and Vite frontend over HTTPS and proxies API requests to a
 Node.js/Express backend; MySQL stores application records and document text.
-Cloudflare Worker/D1/R2, Render/Aiven, and Vercel files remain in the repository
-from previous deployment configurations, but are not used by the live site.
 
 ## Tools and methodology
 
@@ -13,7 +11,6 @@ from previous deployment configurations, but are not used by the live site.
 - **Frontend:** React, Vite, JavaScript, and CSS
 - **Live backend:** Node.js, Express, MySQL, and bcrypt
 - **VPS hosting:** DPdatacenter rented Ubuntu VPS, Nginx, systemd, and Let's Encrypt
-- **Unused deployment files:** Cloudflare Worker/D1/R2, Render/Aiven, and Vercel
 - **Verification:** Vite production build; no automated backend test suite is defined
 
 ### Annotation methodology
@@ -33,6 +30,21 @@ The application supports a human-reviewed annotation workflow:
 Suggestions are intended to assist annotators, not replace human judgment. In
 the live VPS deployment, MySQL stores application records and document text.
 
+## Local development
+
+Install the frontend and backend dependencies. Copy `backend/.env.example` to
+`backend/.env` and set the local MySQL credentials and a private `JWT_SECRET`.
+Start the API and frontend in separate terminals:
+
+```powershell
+npm ci --prefix backend
+npm ci --prefix frontend
+npm start --prefix backend
+npm run dev --prefix frontend
+```
+
+Vite proxies `/api` requests to the local Express API at `http://localhost:3000`.
+
 ## Current hosting: DPdatacenter rented Ubuntu VPS
 
 This is the project's live deployment. The frontend, Express API, and MySQL
@@ -41,8 +53,7 @@ frontend over HTTPS and proxies API requests to Express bound to localhost.
 The configuration expects the repository at `/home/ubuntu/khmer-ner`, the
 `ubuntu` system account, and a valid Let's Encrypt certificate for
 `khmer-ner-app.duckdns.org`. Adjust `deploy/nginx/khmer-ner.conf` and
-`deploy/khmer-ner.service` if your VPS uses different values. Cloudflare Worker
-and Render/Vercel configurations in the repository are not part of this deployment.
+`deploy/khmer-ner.service` if your VPS uses different values.
 
 For a complete teammate guide covering a clean Ubuntu VPS installation,
 backups and recovery, and future code updates, see
@@ -122,10 +133,8 @@ and MySQL stores user, document, assignment, annotation, and progress data.
 The VPS deployment and operating procedures are documented in
 [deploy/TEAMMATE-DEPLOYMENT.md](./deploy/TEAMMATE-DEPLOYMENT.md).
 
-Cloudflare Worker/D1/R2 files and the Render/Vercel configurations remain in
-the repository from earlier deployment work. They are not used by the live
-application; no Cloudflare account, Wrangler deployment, D1 database, or R2
-bucket is needed to run the current production site.
+The API listens on localhost behind Nginx, and the MySQL database is kept
+private on the VPS. No separate application host or managed database is used.
 
 ## Features
 

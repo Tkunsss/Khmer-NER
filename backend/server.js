@@ -1,8 +1,6 @@
 require("dotenv").config();
 
-const fs = require("node:fs"),
-  path = require("node:path"),
-  express = require("express"),
+const express = require("express"),
   helmet = require("helmet"),
   cookieParser = require("cookie-parser"),
   rateLimit = require("express-rate-limit"),
@@ -14,62 +12,28 @@ if (!SECRET) {
   console.error("JWT_SECRET is required");
   process.exit(1);
 }
-if (process.env.RENDER && !process.env.ADMIN_PASSWORD) {
-  console.error("ADMIN_PASSWORD is required");
+if (
+  !process.env.MYSQL_USER ||
+  process.env.MYSQL_PASSWORD === undefined ||
+  !process.env.MYSQL_DATABASE
+) {
+  console.error("Set MYSQL_USER, MYSQL_PASSWORD, and MYSQL_DATABASE");
   process.exit(1);
 }
-let mysqlOptions;
-if (process.env.DATABASE_URL) {
-  let databaseUrl;
-  try {
-    databaseUrl = new URL(process.env.DATABASE_URL);
-  } catch (e) {
-    console.error("DATABASE_URL must be a valid MySQL connection URI");
-    process.exit(1);
-  }
-  if (databaseUrl.protocol !== "mysql:") {
-    console.error("DATABASE_URL must use the mysql:// scheme");
-    process.exit(1);
-  }
-  mysqlOptions = {
-    host: databaseUrl.hostname,
-    port: Number(databaseUrl.port || 3306),
-    user: decodeURIComponent(databaseUrl.username),
-    password: decodeURIComponent(databaseUrl.password),
-    database: decodeURIComponent(databaseUrl.pathname.slice(1)),
-    ssl: {
-      ca: process.env.MYSQL_CA
-        ? process.env.MYSQL_CA.replace(/\\n/g, "\n")
-        : fs.readFileSync(path.join(__dirname, "aiven-ca.pem"), "utf8"),
-      rejectUnauthorized: true,
-    },
+const mysqlOptions = {
+  host: process.env.MYSQL_HOST || "localhost",
+  port: Number(process.env.MYSQL_PORT || 3306),
+  user: process.env.MYSQL_USER,
+  password: process.env.MYSQL_PASSWORD,
+  database: process.env.MYSQL_DATABASE,
+};
+if (process.env.MYSQL_SSL === "true") {
+  mysqlOptions.ssl = {
+    rejectUnauthorized: true,
+    ...(process.env.MYSQL_CA
+      ? { ca: process.env.MYSQL_CA.replace(/\\n/g, "\n") }
+      : {}),
   };
-} else {
-  if (
-    !process.env.MYSQL_USER ||
-    process.env.MYSQL_PASSWORD === undefined ||
-    !process.env.MYSQL_DATABASE
-  ) {
-    console.error(
-      "Set DATABASE_URL or MYSQL_USER, MYSQL_PASSWORD, and MYSQL_DATABASE",
-    );
-    process.exit(1);
-  }
-  mysqlOptions = {
-    host: process.env.MYSQL_HOST || "localhost",
-    port: Number(process.env.MYSQL_PORT || 3306),
-    user: process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD,
-    database: process.env.MYSQL_DATABASE,
-  };
-  if (process.env.MYSQL_SSL === "true") {
-    mysqlOptions.ssl = {
-      rejectUnauthorized: true,
-      ...(process.env.MYSQL_CA
-        ? { ca: process.env.MYSQL_CA.replace(/\\n/g, "\n") }
-        : {}),
-    };
-  }
 }
 const pool = mysql.createPool({
   ...mysqlOptions,
@@ -211,8 +175,7 @@ app.post(
       httpOnly: true,
       secure:
         process.env.COOKIE_SECURE === "true" ||
-        process.env.NODE_ENV === "production" ||
-        !!process.env.RENDER,
+        process.env.NODE_ENV === "production",
       sameSite: "strict",
       maxAge: 432e5,
       path: "/",
@@ -1306,8 +1269,7 @@ app.post(
       return err(s, 413, "Request is too large. Large files are uploaded in smaller chunks.");
     n(e);
   });
-  const host =
-    process.env.BIND_ADDRESS || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
+  const host = process.env.BIND_ADDRESS || "127.0.0.1";
   app.listen(process.env.PORT || 3000, host, () => console.log("API ready"));
 })().catch((e) => {
   console.error(e);

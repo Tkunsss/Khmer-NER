@@ -5,6 +5,35 @@ application records and R2 stores document text, keeping large files out of
 D1's 2 MB per-row limit. Render/Aiven and Vercel configurations remain in the
 repository as legacy deployments; they are not part of the D1/R2 deployment.
 
+## Tools and methodology
+
+### Tools
+
+- **Frontend:** React, Vite, JavaScript, and CSS
+- **Primary backend:** Cloudflare Workers, D1, R2, Wrangler, and Cloudflare Pages
+- **Legacy VPS backend:** Node.js, Express, MySQL, and bcrypt
+- **Deployment:** Nginx, systemd, and Let's Encrypt for the self-hosted VPS
+- **Verification:** Node.js test runner for available tests and Vite production
+  builds
+
+### Annotation methodology
+
+The application supports a human-reviewed annotation workflow:
+
+1. Import text or upload a text-based document.
+2. Admins create users and entity labels, then assign documents or specific rows.
+3. Annotators select text spans and apply labels; the API enforces role and row
+   assignment permissions.
+4. Suggestions can be based on accessible previous annotations and structured
+   patterns. Annotators review suggestions before saving them.
+5. The app tracks annotation progress and supports JSON export.
+6. Admins can preview bulk prefix cleanup; exact matches can be applied in
+   batches, while typo suggestions require manual review.
+
+Suggestions are intended to assist annotators, not replace human judgment. The
+Cloudflare deployment stores document bodies in R2 and application records in
+D1; chunked imports avoid placing large text bodies in D1 rows.
+
 ## Self-hosted Ubuntu VPS deployment
 
 The Express API can also run on an Ubuntu VPS with a local MySQL database.

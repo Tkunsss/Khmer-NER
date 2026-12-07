@@ -23,8 +23,8 @@ Have the following ready:
 - A way to generate and store unique database, JWT, and administrator
   passwords. Never commit secrets or send them in chat.
 
-Use the API backend in `backend/` for this VPS setup. The Cloudflare Worker
-deployment is a separate option and is not installed by these steps.
+Use the Express API backend in `backend/` for this production VPS setup. This
+deployment runs entirely on the VPS and does not require Cloudflare services.
 
 ## A. Fresh installation
 

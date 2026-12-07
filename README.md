@@ -1,11 +1,11 @@
 # Khmer NER Annotator
 
-The live application is hosted on a rented Ubuntu VPS. Nginx serves the React
-and Vite frontend over HTTPS and proxies API requests to a Node.js/Express
-backend; MySQL stores application records and document text. Cloudflare Workers,
-D1, and R2 configuration is included as an alternative deployment, not the
-current hosting setup. Render/Aiven and Vercel files are retained as legacy
-configurations.
+The live application is hosted on a rented Ubuntu VPS from DPdatacenter. Nginx
+serves the React and Vite frontend over HTTPS and proxies API requests to a
+Node.js/Express backend; MySQL stores application records and document text.
+Cloudflare Workers, D1, and R2 configuration is included as an alternative
+deployment, not the current hosting setup. Render/Aiven and Vercel files are
+retained as legacy configurations.
 
 ## Tools and methodology
 
@@ -13,7 +13,7 @@ configurations.
 
 - **Frontend:** React, Vite, JavaScript, and CSS
 - **Live backend:** Node.js, Express, MySQL, and bcrypt
-- **VPS hosting:** rented Ubuntu VPS, Nginx, systemd, and Let's Encrypt
+- **VPS hosting:** DPdatacenter rented Ubuntu VPS, Nginx, systemd, and Let's Encrypt
 - **Alternative backend:** Cloudflare Workers, D1, R2, Wrangler, and Cloudflare Pages
 - **Legacy hosting configurations:** Render/Aiven and Vercel
 - **Verification:** Node.js test runner for available tests and Vite production
@@ -38,13 +38,13 @@ the live VPS deployment, MySQL stores the records and document text. The
 alternative Cloudflare deployment stores document bodies in R2 and application
 records in D1, using chunked imports to avoid placing large text bodies in D1 rows.
 
-## Current hosting: rented Ubuntu VPS
+## Current hosting: DPdatacenter rented Ubuntu VPS
 
 This is the project's live deployment. The frontend, Express API, and MySQL
-database run on the rented VPS. Nginx serves the built frontend over HTTPS and
-proxies API requests to Express bound to localhost. The configuration expects
-the repository at `/home/ubuntu/khmer-ner`, the `ubuntu` system account, and a
-valid Let's Encrypt certificate for
+database run on the VPS rented from DPdatacenter. Nginx serves the built
+frontend over HTTPS and proxies API requests to Express bound to localhost.
+The configuration expects the repository at `/home/ubuntu/khmer-ner`, the
+`ubuntu` system account, and a valid Let's Encrypt certificate for
 `khmer-ner-app.duckdns.org`. Adjust `deploy/nginx/khmer-ner.conf` and
 `deploy/khmer-ner.service` if your VPS uses different values. The Cloudflare
 Worker and D1/R2 deployment is a separate alternative and is not the live host.
